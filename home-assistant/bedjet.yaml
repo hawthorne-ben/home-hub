@@ -1,0 +1,136 @@
+# BedJet Hub — Home Assistant MQTT Climate Entity
+#
+# Add to your configuration.yaml:
+#   mqtt: !include_dir_merge_list mqtt/
+# and put this file at config/mqtt/bedjet.yaml
+#
+# Or paste the contents directly into the `mqtt:` block in configuration.yaml.
+#
+# Modes exposed to Google Home via HA: off, cool, heat, dry
+# (turbo and extht are sent as presets — Google Home doesn't support custom modes)
+
+- climate:
+    name: "BedJet"
+    unique_id: bedjet_hub_climate
+
+    # ── Topics ──────────────────────────────────────────────────────────────────
+    availability_topic: "bedjet/availability"
+
+    # HA reads current state from this JSON status blob
+    state_topic: "bedjet/status"
+    value_template: >-
+      {% set mode = value_json.mode %}
+      {% if mode == 'off' %}      off
+      {% elif mode == 'cool' %}   cool
+      {% elif mode == 'heat' %}   heat
+      {% elif mode == 'turbo' %}  heat
+      {% elif mode == 'extht' %}  heat
+      {% elif mode == 'dry' %}    dry
+      {% else %}                  off
+      {% endif %}
+
+    current_temperature_topic: "bedjet/status"
+    current_temperature_template: "{{ value_json.actual_temp_f }}"
+
+    temperature_state_topic: "bedjet/status"
+    temperature_state_template: "{{ value_json.target_temp_f }}"
+
+    # ── Commands ─────────────────────────────────────────────────────────────────
+    mode_command_topic: "bedjet/set/mode"
+    temperature_command_topic: "bedjet/set/temp_f"
+
+    # ── Settings ─────────────────────────────────────────────────────────────────
+    modes:
+      - "off"
+      - "cool"
+      - "heat"
+      - "dry"
+
+    temperature_unit: "F"
+    min_temp: 66
+    max_temp: 104
+    temp_step: 1
+
+    # ── Presets (turbo, extended heat, memory slots) ───────────────────────────
+    preset_modes:
+      - "turbo"
+      - "extended heat"
+      - "M1"
+      - "M2"
+      - "M3"
+
+    preset_mode_state_topic: "bedjet/status"
+    preset_mode_value_template: >-
+      {% set mode = value_json.mode %}
+      {% if mode == 'turbo' %}  turbo
+      {% elif mode == 'extht' %} extended heat
+      {% else %}                none
+      {% endif %}
+
+    preset_mode_command_topic: "bedjet/set/mode"
+    preset_mode_command_template: >-
+      {% if value == 'turbo' %}         turbo
+      {% elif value == 'extended heat' %} extht
+      {% elif value == 'M1' %}           preset_m1
+      {% elif value == 'M2' %}           preset_m2
+      {% elif value == 'M3' %}           preset_m3
+      {% else %}                         heat
+      {% endif %}
+
+# ── Fan speed as a separate number entity ────────────────────────────────────
+- number:
+    name: "BedJet Fan Speed"
+    unique_id: bedjet_hub_fan
+    availability_topic: "bedjet/availability"
+
+    state_topic: "bedjet/status"
+    value_template: "{{ value_json.fan_pct }}"
+    command_topic: "bedjet/set/fan_pct"
+
+    min: 5
+    max: 100
+    step: 5
+    unit_of_measurement: "%"
+
+# ── Run timer as a number entity (hours) ─────────────────────────────────────
+# Publishes "H:MM" to bedjet/set/runtime
+- number:
+    name: "BedJet Timer (hours)"
+    unique_id: bedjet_hub_timer
+    availability_topic: "bedjet/availability"
+
+    state_topic: "bedjet/status"
+    value_template: "{{ value_json.time_remaining.split(':')[0] | int }}"
+    command_topic: "bedjet/set/runtime"
+    command_template: "{{ value | int }}:00"
+
+    min: 0
+    max: 10
+    step: 1
+    unit_of_measurement: "h"
+
+# ── Sensors (read-only) ───────────────────────────────────────────────────────
+- sensor:
+    name: "BedJet Outlet Temp"
+    unique_id: bedjet_hub_outlet_temp
+    availability_topic: "bedjet/availability"
+    state_topic: "bedjet/status"
+    value_template: "{{ value_json.actual_temp_f }}"
+    unit_of_measurement: "°F"
+    device_class: temperature
+
+- sensor:
+    name: "BedJet Ambient Temp"
+    unique_id: bedjet_hub_ambient_temp
+    availability_topic: "bedjet/availability"
+    state_topic: "bedjet/status"
+    value_template: "{{ value_json.ambient_temp_f }}"
+    unit_of_measurement: "°F"
+    device_class: temperature
+
+- sensor:
+    name: "BedJet Mode"
+    unique_id: bedjet_hub_mode_raw
+    availability_topic: "bedjet/availability"
+    state_topic: "bedjet/status"
+    value_template: "{{ value_json.mode }}"
